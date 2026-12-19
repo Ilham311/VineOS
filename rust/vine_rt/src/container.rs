@@ -100,7 +100,12 @@ pub const DEV_NODES: &[DevNode] = &[
 ];
 
 const fn dnode(name: &'static str, mode: u32, major: u32, minor: u32) -> DevNode {
-    DevNode { name, mode, major, minor }
+    DevNode {
+        name,
+        mode,
+        major,
+        minor,
+    }
 }
 
 /// A bind or tmpfs mount, kept as data so the set can be inspected and
@@ -140,7 +145,12 @@ pub fn bind_mount_entries(rootfs_mount_path: &str, cgroup_v2: bool) -> Vec<Mount
         mentry("proc", "/proc", "proc", None),
         mentry("sysfs", "/sys", "sysfs", None),
         mentry("tmpfs", "/dev", "tmpfs", Some("size=65536k,mode=755")),
-        mentry("devpts", "/dev/pts", "devpts", Some("newinstance,ptmxmode=0666,mode=0620")),
+        mentry(
+            "devpts",
+            "/dev/pts",
+            "devpts",
+            Some("newinstance,ptmxmode=0666,mode=0620"),
+        ),
         mentry("tmpfs", "/dev/shm", "tmpfs", Some("size=65536k")),
         mentry("tmpfs", "/tmp", "tmpfs", Some("size=32768k,mode=1777")),
         cgroup_entry,
@@ -182,7 +192,10 @@ pub struct Registry {
 
 impl Registry {
     pub fn new() -> Self {
-        Self { next_handle: 1, containers: HashMap::new() }
+        Self {
+            next_handle: 1,
+            containers: HashMap::new(),
+        }
     }
 
     pub fn allocate(&mut self) -> Handle {
@@ -368,12 +381,18 @@ mod tests {
     #[test]
     fn bind_table_uses_cgroup2_when_available() {
         let v2 = bind_mount_entries("/mnt", true);
-        let cg = v2.iter().find(|m| m.target_suffix == "/sys/fs/cgroup").unwrap();
+        let cg = v2
+            .iter()
+            .find(|m| m.target_suffix == "/sys/fs/cgroup")
+            .unwrap();
         assert_eq!(cg.fstype, "cgroup2");
         assert_eq!(cg.data, None);
 
         let v1 = bind_mount_entries("/mnt", false);
-        let cg = v1.iter().find(|m| m.target_suffix == "/sys/fs/cgroup").unwrap();
+        let cg = v1
+            .iter()
+            .find(|m| m.target_suffix == "/sys/fs/cgroup")
+            .unwrap();
         assert_eq!(cg.fstype, "cgroup");
         assert_eq!(cg.data.as_deref(), Some("all"));
     }
