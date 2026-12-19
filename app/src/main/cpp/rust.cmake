@@ -46,10 +46,12 @@ if(VINE_RUST)
             "four levels above ${CMAKE_CURRENT_SOURCE_DIR}.")
     endif()
 
+    set(VINE_CARGO_RELEASE_ARG "")
     if(CMAKE_BUILD_TYPE STREQUAL "Debug")
         set(VINE_CARGO_PROFILE "dev")
     else()
         set(VINE_CARGO_PROFILE "release")
+        set(VINE_CARGO_RELEASE_ARG "--release")
     endif()
 
     set(VINE_RUST_STATICLIB
@@ -65,12 +67,14 @@ if(VINE_RUST)
         COMMAND "${CARGO_EXECUTABLE}" build
                 --manifest-path "${VINE_RUST_DIR}/Cargo.toml"
                 --target "${VINE_RUST_TARGET}"
-                $<$<NOT:$<CONFIG:Debug>>:--release>
-        # Cargo does not touch an up-to-date staticlib, so force the timestamp
-        # forward or this custom command would rerun on every ninja build.
-        COMMAND ${CMAKE_COMMAND} -E touch "${VINE_RUST_STATICLIB}"
+                ${VINE_CARGO_RELEASE_ARG}
         DEPENDS ${VINE_RUST_SOURCES} "${VINE_RUST_DIR}/Cargo.toml"
         WORKING_DIRECTORY "${VINE_RUST_DIR}"
+        # Cargo leaves an up-to-date staticlib untouched, so the OUTPUT would
+        # look stale and this command would rerun on every ninja build.
+        # Touch only when the archive exists; in an array TARGET COMMAND these
+        # both become plain command lines, and VERBATIM is a no-op.
+        COMMAND ${CMAKE_COMMAND} -E touch_if_exists "${VINE_RUST_STATICLIB}"
         COMMENT "cargo build vine_rt (${VINE_RUST_TARGET}, ${VINE_CARGO_PROFILE})"
         VERBATIM)
 
