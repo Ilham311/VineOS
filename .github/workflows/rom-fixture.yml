@@ -1,0 +1,71 @@
+name: ROM fixture
+
+# Builds the test .vrom package and verifies it the way the app will read
+# it: open the zip, decode manifest.json, check the fields
+# ROMRepository.VromManifestEntry needs. No Android toolchain involved.
+
+on:
+  push:
+    branches: [migrate/rust]
+    paths:
+      - 'scripts/make_vrom.py'
+      - '.github/workflows/rom-fixture.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build and validate .vrom
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Build fixture
+        run: python3 scripts/make_vrom.py --out dist/vineos-test.vrom --id test-alpha
+
+      - name: Validate against the app's manifest shape
+        run: |
+          python3 - <<'PY'
+          import json, zipfile, hashlib, pathlib
+          p = pathlib.Path("dist/vineos-test.vrom")
+          with zipfile.ZipFile(p) as z:
+              names = z.namelist()
+              assert "manifest.json" in names, "manifest.json missing"
+              data = json.loads(z.read("manifest.json"))
+              required = ["displayName", "androidVersion", "apiLevel",
+                          "supportedAbis", "has32BitSupport", "releaseDate"]
+              missing = [k for k in required if k not in data]
+              assert not missing, f"missing {missing}"
+              assert isinstance(data["supportedAbis"], list)
+              assert isinstance(data["apiLevel"], int)
+              assert isinstance(data["has32BitSupport"], bool)
+              assert any(n.startswith("rootfs/") for n in names)
+              print("manifest keys:", sorted(data))
+              print("zip entries:", len(names))
+              print("sha256:", hashlib.sha256(p.read_bytes()).hexdigest())
+          PY
+
+      - name: Report size
+        run: |
+          ls -l dist/vineos-test.vrom
+          {
+            echo "### .vrom fixture"
+            echo ""
+            echo "| file | bytes |"
+            echo "|---|---|"
+            echo "| vineos-test.vrom | $(stat -c%s dist/vineos-test.vrom) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload fixture
+        uses: actions/upload-artifact@v7
+        with:
+          name: vineos-test-vrom
+          path: dist/vineos-test.vrom
+          retention-days: 14
+          if-no-files-found: error

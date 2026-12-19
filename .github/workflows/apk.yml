@@ -1,0 +1,82 @@
+name: APK
+
+# Debug APK for the migration branch. The upstream workflows gate on
+# github.repository == 'Hexadecinull/VineOS', so they never run on a fork;
+# this one exists so every push produces an installable artifact here.
+
+on:
+  push:
+    branches: [migrate/rust]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debug-apk:
+    name: assembleDebug
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Set up Android SDK + NDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Rust with Android targets
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.1'
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Report SDK and toolchain versions
+        run: |
+          echo "--- java" ; java -version 2>&1 | head -2
+          echo "--- ndk"  ; echo "${ANDROID_NDK_LATEST_HOME:-unset}"
+          echo "--- rust" ; rustc -vV | head -3
+          echo "--- gradle" ; ./gradlew --version | grep -E "Gradle|Kotlin|JVM" || true
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Report APK size
+        if: always()
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          if [ -f "$apk" ]; then
+            ls -l "$apk"
+            {
+              echo "### APK (${{ github.sha }})"
+              echo ""
+              echo "| file | bytes |"
+              echo "|---|---|"
+              echo "| app-debug.apk | $(stat -c%s "$apk") |"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "--- native libs in APK"
+            unzip -l "$apk" | grep -E 'lib/.*\.so' || echo "no .so entries"
+          else
+            echo "APK not produced; see the build step above." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vineos-debug-${{ github.sha }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+          if-no-files-found: error
