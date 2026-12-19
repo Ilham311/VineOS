@@ -74,7 +74,10 @@ pub fn host_supports_aarch32(p: &AArch32Probe) -> bool {
     if p.abi_knob_exists {
         return true;
     }
-    if p.cpuinfo.as_deref().is_some_and(|s| s.contains("aarch32_el0")) {
+    if p.cpuinfo
+        .as_deref()
+        .is_some_and(|s| s.contains("aarch32_el0"))
+    {
         return true;
     }
     false
