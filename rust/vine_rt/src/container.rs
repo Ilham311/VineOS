@@ -247,15 +247,15 @@ pub fn register_booting() -> Handle {
 /// collide with one from the Rust side.
 ///
 /// # Safety
-/// Callers must pass handles previously returned by
-/// `vine_rt_register_booting`; any other value is treated as unknown.
+/// `out_handle` must be a valid, writable `*mut i64` for the duration of
+/// the call. The C++ caller passes the address of a stack `int64_t`.
 #[no_mangle]
-pub extern "C" fn vine_rt_register_booting(out_handle: *mut i64) -> bool {
+pub unsafe extern "C" fn vine_rt_register_booting(out_handle: *mut i64) -> bool {
     if out_handle.is_null() {
         return false;
     }
     let h = register_booting();
-    // SAFETY: null checked above; the pointer is supplied by the caller.
+    // SAFETY: null checked above, and the caller guarantees writability.
     unsafe { out_handle.write(h) };
     true
 }
