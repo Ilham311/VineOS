@@ -11,6 +11,20 @@
 #include "display/framebuffer_bridge.h"
 #include "input/uinput_bridge.h"
 
+// Rust port of the container registry. Built when VINE_RUST is ON (the
+// default; see rust.cmake). The C++ NamespaceManager stays the owner of
+// the Container object that jlong handles point at, so the JNI contract is
+// unchanged either way; this only delegates handle allocation and status
+// bookkeeping.
+#if defined(VINE_RUST)
+extern "C" {
+bool vine_rt_register_booting(int64_t* out_handle);
+bool vine_rt_set_status(int64_t handle, int status);
+int vine_rt_status(int64_t handle);
+void vine_rt_unregister(int64_t handle);
+}
+#endif
+
 struct InstanceRuntime {
     int64_t container_handle = 0;
     std::unique_ptr<vine::display::FramebufferBridge> fb;

@@ -56,6 +56,12 @@ target_link_libraries(vine_runtime
     ${jnigraphics-lib}
 )
 
+# Only defined here so the guarded extern "C" declarations in
+# vine_runtime.cpp resolve; the definitions come from libvine_rt.a.
+if(VINE_RUST)
+    target_compile_definitions(vine_runtime PRIVATE VINE_RUST=1)
+endif()
+
 if(CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
     target_compile_definitions(vine_runtime PRIVATE VINE_HOST_ARM64=1)
 elseif(CMAKE_ANDROID_ARCH_ABI STREQUAL "armeabi-v7a")

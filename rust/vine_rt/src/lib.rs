@@ -8,4 +8,5 @@
 //! test that runs on the host, because the Android build cannot be run from
 //! the development device.
 
+pub mod container;
 pub mod utils;
