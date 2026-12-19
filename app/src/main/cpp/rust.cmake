@@ -52,9 +52,12 @@ if(VINE_RUST)
             "four levels above ${CMAKE_CURRENT_SOURCE_DIR}.")
     endif()
 
+    # Cargo's debug profile is called "dev" inside the manifest but its
+    # output directory is target/<triple>/debug. The directory name is what
+    # the path below needs, so this is "debug", not "dev".
     set(VINE_CARGO_RELEASE_ARG "")
     if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-        set(VINE_CARGO_PROFILE "dev")
+        set(VINE_CARGO_PROFILE "debug")
     else()
         set(VINE_CARGO_PROFILE "release")
         set(VINE_CARGO_RELEASE_ARG "--release")
