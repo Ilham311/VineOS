@@ -34,8 +34,17 @@ if(VINE_RUST)
             "No Rust target mapping for ABI '${CMAKE_ANDROID_ARCH_ABI}'")
     endif()
 
-    set(VINE_RUST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../rust/vine_rt")
+    # This file lives in app/src/main/cpp, so the repository root is four
+    # levels up: cpp -> main -> src -> app. Not three: three lands in app/,
+    # which is why ninja went looking for app/rust/vine_rt/Cargo.toml.
+    set(VINE_RUST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../rust/vine_rt")
     get_filename_component(VINE_RUST_DIR "${VINE_RUST_DIR}" ABSOLUTE)
+
+    if(NOT EXISTS "${VINE_RUST_DIR}/Cargo.toml")
+        message(FATAL_ERROR
+            "Rust crate not found at ${VINE_RUST_DIR}. Expected Cargo.toml "
+            "four levels above ${CMAKE_CURRENT_SOURCE_DIR}.")
+    endif()
 
     if(CMAKE_BUILD_TYPE STREQUAL "Debug")
         set(VINE_CARGO_PROFILE "dev")
