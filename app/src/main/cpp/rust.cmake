@@ -54,35 +54,37 @@ if(VINE_RUST)
         set(VINE_CARGO_RELEASE_ARG "--release")
     endif()
 
-    set(VINE_RUST_STATICLIB
-        "${VINE_RUST_DIR}/target/${VINE_RUST_TARGET}/${VINE_CARGO_PROFILE}/libvine_rt.a")
+    # Cargo writes into the crate's own target/ directory. Ninja only knows
+    # about files inside the build tree, so the archive is produced at a
+    # stamp path it manages, and the stamp depends on Cargo's real output:
+    # if Cargo's mtime moves, the stamp is rebuilt.
+    #   - apk.yml              (Gradle):   <build>/vine_rt/...
+    #   - rust.yml (cargo only): crate target/<triple>/<profile>/...
+    set(VINE_RUST_STATICLIB "${VINE_RUST_DIR}/target/${VINE_RUST_TARGET}/${VINE_CARGO_PROFILE}/libvine_rt.a")
+    set(VINE_RUST_STATICLIB_OUT
+        "${CMAKE_CURRENT_BINARY_DIR}/vine_rt/${VINE_RUST_TARGET}/${VINE_CARGO_PROFILE}/libvine_rt.a")
 
-    # Rebuild the staticlib whenever any Rust source, the manifest, or the
-    # lockfile changes. Cargo itself handles incremental compilation.
+    # Rebuild the staticlib whenever any Rust source or the manifest changes.
     file(GLOB_RECURSE VINE_RUST_SOURCES CONFIGURE_DEPENDS
         "${VINE_RUST_DIR}/src/*.rs")
 
     add_custom_command(
-        OUTPUT "${VINE_RUST_STATICLIB}"
+        OUTPUT "${VINE_RUST_STATICLIB_OUT}"
         COMMAND "${CARGO_EXECUTABLE}" build
                 --manifest-path "${VINE_RUST_DIR}/Cargo.toml"
                 --target "${VINE_RUST_TARGET}"
                 ${VINE_CARGO_RELEASE_ARG}
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${VINE_RUST_STATICLIB}" "${VINE_RUST_STATICLIB_OUT}"
         DEPENDS ${VINE_RUST_SOURCES} "${VINE_RUST_DIR}/Cargo.toml"
+              "${VINE_RUST_STATICLIB}"
         WORKING_DIRECTORY "${VINE_RUST_DIR}"
-        # Cargo leaves an up-to-date staticlib untouched, so the OUTPUT would
-        # look stale and this command would rerun on every ninja build.
-        # Separate command lines, touching only if cargo produced the archive.
-        # The Android SDK ships CMake 3.22, which has no touch_if_exists; an
-        # `if [ -f ]` shell guard works on every CMake version.
-        COMMAND sh -c "[ -f '${VINE_RUST_STATICLIB}' ] && touch '${VINE_RUST_STATICLIB}' || true"
         COMMENT "cargo build vine_rt (${VINE_RUST_TARGET}, ${VINE_CARGO_PROFILE})"
         VERBATIM)
 
-    add_custom_target(vine_rt_rust DEPENDS "${VINE_RUST_STATICLIB}")
+    add_custom_target(vine_rt_rust DEPENDS "${VINE_RUST_STATICLIB_OUT}")
     add_library(vine_rt STATIC IMPORTED GLOBAL)
-    set_target_properties(vine_rt PROPERTIES
-        IMPORTED_LOCATION "${VINE_RUST_STATICLIB}")
+    set_target_properties(vine_rt PROPERTIES IMPORTED_LOCATION "${VINE_RUST_STATICLIB_OUT}")
     add_dependencies(vine_rt vine_rt_rust)
 
     # A Rust staticlib references the C library symbols it uses. Cargo links
