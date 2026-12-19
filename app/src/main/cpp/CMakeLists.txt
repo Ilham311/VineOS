@@ -51,6 +51,7 @@ find_library(android-lib android)
 find_library(jnigraphics-lib jnigraphics)
 
 target_link_libraries(vine_runtime
+    PRIVATE
     ${log-lib}
     ${android-lib}
     ${jnigraphics-lib}

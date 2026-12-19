@@ -74,7 +74,10 @@ if(VINE_RUST)
     # A Rust staticlib references the C library symbols it uses. Cargo links
     # those for cdylib/binaries, not for staticlib, so the consumer supplies
     # them; libc and libc++ are already in the link line.
-    target_link_libraries(vine_runtime PRIVATE vine_rt)
+    target_link_libraries(vine_runtime
+        PRIVATE
+        vine_rt
+    )
 
     message(STATUS "VineOS Rust: target=${VINE_RUST_TARGET} "
                    "profile=${VINE_CARGO_PROFILE}")
