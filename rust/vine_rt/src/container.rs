@@ -89,15 +89,19 @@ pub struct DevNode {
 
 /// Mirrors `setup_dev_nodes()` in the C++ version.
 pub const DEV_NODES: &[DevNode] = &[
-    DevNode { name: "null", mode: 0o666, major: 1, minor: 3 },
-    DevNode { name: "zero", mode: 0o666, major: 1, minor: 5 },
-    DevNode { name: "full", mode: 0o666, major: 1, minor: 7 },
-    DevNode { name: "random", mode: 0o666, major: 1, minor: 8 },
-    DevNode { name: "urandom", mode: 0o666, major: 1, minor: 9 },
-    DevNode { name: "tty", mode: 0o666, major: 5, minor: 0 },
-    DevNode { name: "console", mode: 0o600, major: 5, minor: 1 },
-    DevNode { name: "ptmx", mode: 0o666, major: 5, minor: 2 },
+    dnode("null", 0o666, 1, 3),
+    dnode("zero", 0o666, 1, 5),
+    dnode("full", 0o666, 1, 7),
+    dnode("random", 0o666, 1, 8),
+    dnode("urandom", 0o666, 1, 9),
+    dnode("tty", 0o666, 5, 0),
+    dnode("console", 0o600, 5, 1),
+    dnode("ptmx", 0o666, 5, 2),
 ];
+
+const fn dnode(name: &'static str, mode: u32, major: u32, minor: u32) -> DevNode {
+    DevNode { name, mode, major, minor }
+}
 
 /// A bind or tmpfs mount, kept as data so the set can be inspected and
 /// tested without touching a real mount namespace.
@@ -133,14 +137,24 @@ pub fn bind_mount_entries(rootfs_mount_path: &str, cgroup_v2: bool) -> Vec<Mount
     };
 
     vec![
-        MountEntry { source: "proc".into(), target_suffix: "/proc".into(), fstype: "proc".into(), flags: 0, data: None },
-        MountEntry { source: "sysfs".into(), target_suffix: "/sys".into(), fstype: "sysfs".into(), flags: 0, data: None },
-        MountEntry { source: "tmpfs".into(), target_suffix: "/dev".into(), fstype: "tmpfs".into(), flags: 0, data: Some("size=65536k,mode=755".into()) },
-        MountEntry { source: "devpts".into(), target_suffix: "/dev/pts".into(), fstype: "devpts".into(), flags: 0, data: Some("newinstance,ptmxmode=0666,mode=0620".into()) },
-        MountEntry { source: "tmpfs".into(), target_suffix: "/dev/shm".into(), fstype: "tmpfs".into(), flags: 0, data: Some("size=65536k".into()) },
-        MountEntry { source: "tmpfs".into(), target_suffix: "/tmp".into(), fstype: "tmpfs".into(), flags: 0, data: Some("size=32768k,mode=1777".into()) },
+        mentry("proc", "/proc", "proc", None),
+        mentry("sysfs", "/sys", "sysfs", None),
+        mentry("tmpfs", "/dev", "tmpfs", Some("size=65536k,mode=755")),
+        mentry("devpts", "/dev/pts", "devpts", Some("newinstance,ptmxmode=0666,mode=0620")),
+        mentry("tmpfs", "/dev/shm", "tmpfs", Some("size=65536k")),
+        mentry("tmpfs", "/tmp", "tmpfs", Some("size=32768k,mode=1777")),
         cgroup_entry,
     ]
+}
+
+fn mentry(source: &str, suffix: &str, fstype: &str, data: Option<&str>) -> MountEntry {
+    MountEntry {
+        source: source.into(),
+        target_suffix: suffix.into(),
+        fstype: fstype.into(),
+        flags: 0,
+        data: data.map(str::to_string),
+    }
 }
 
 /// The binfmt_misc rule the C++ version writes for ARMv7 ELF binaries.
