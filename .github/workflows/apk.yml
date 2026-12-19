@@ -50,6 +50,14 @@ jobs:
           echo "--- rust" ; rustc -vV | head -3
           echo "--- gradle" ; ./gradlew --version | grep -E "Gradle|Kotlin|JVM" || true
 
+      - name: Diagnose the Rust artifact
+        run: |
+          set -x
+          cargo build --manifest-path rust/vine_rt/Cargo.toml --target aarch64-linux-android 2>&1 | tail -20
+          find rust/vine_rt/target -maxdepth 4 -printf '%y %10s %p\n' | head -60
+          ls -l rust/vine_rt/target/aarch64-linux-android/dev/ || true
+          file rust/vine_rt/target/aarch64-linux-android/dev/libvine_rt.a || true
+
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
