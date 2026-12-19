@@ -72,9 +72,10 @@ if(VINE_RUST)
         WORKING_DIRECTORY "${VINE_RUST_DIR}"
         # Cargo leaves an up-to-date staticlib untouched, so the OUTPUT would
         # look stale and this command would rerun on every ninja build.
-        # Touch only when the archive exists; in an array TARGET COMMAND these
-        # both become plain command lines, and VERBATIM is a no-op.
-        COMMAND ${CMAKE_COMMAND} -E touch_if_exists "${VINE_RUST_STATICLIB}"
+        # Separate command lines, touching only if cargo produced the archive.
+        # The Android SDK ships CMake 3.22, which has no touch_if_exists; an
+        # `if [ -f ]` shell guard works on every CMake version.
+        COMMAND sh -c "[ -f '${VINE_RUST_STATICLIB}' ] && touch '${VINE_RUST_STATICLIB}' || true"
         COMMENT "cargo build vine_rt (${VINE_RUST_TARGET}, ${VINE_CARGO_PROFILE})"
         VERBATIM)
 
