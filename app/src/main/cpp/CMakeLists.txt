@@ -78,6 +78,10 @@ if(NOT CMAKE_CXX_STANDARD EQUAL 17)
     message(FATAL_ERROR "VineOS native runtime requires C++17")
 endif()
 
+# Rust staticlib (rust/vine_rt) linked into libvine_runtime. Configure with
+# -DVINE_RUST=OFF to skip it and build the C++ tree alone.
+include(${CMAKE_CURRENT_SOURCE_DIR}/rust.cmake)
+
 message(STATUS "VineOS native: ABI=${CMAKE_ANDROID_ARCH_ABI} "
                "API=${ANDROID_PLATFORM_LEVEL} "
                "BUILD=${CMAKE_BUILD_TYPE}")

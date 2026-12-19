@@ -127,3 +127,7 @@ proguard/
 *.orig
 nbproject/
 nbandroid/
+
+# Rust (rust/vine_rt)
+rust/vine_rt/target/
+*.rlib

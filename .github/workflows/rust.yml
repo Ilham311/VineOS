@@ -1,0 +1,127 @@
+name: Rust
+
+# Compiles rust/vine_rt on a runner. The native build is never run on a
+# development device, so this workflow is the only place the Rust side is
+# proven to build.
+
+on:
+  push:
+    branches: [migrate/rust, main]
+    paths:
+      - 'rust/**'
+      - 'app/src/main/cpp/**'
+      - '.github/workflows/rust.yml'
+  pull_request:
+    paths:
+      - 'rust/**'
+      - 'app/src/main/cpp/**'
+      - '.github/workflows/rust.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: '1.100.1'
+  RUST_TARGETS: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+
+jobs:
+  format-and-test:
+    name: Host tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: rustfmt, clippy
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/vine_rt
+
+      - name: rustfmt
+        run: cargo fmt --manifest-path rust/vine_rt/Cargo.toml --all -- --check
+
+      - name: Host unit tests
+        run: cargo test --manifest-path rust/vine_rt/Cargo.toml
+
+      - name: clippy
+        run: cargo clippy --manifest-path rust/vine_rt/Cargo.toml --all-targets -- -D warnings
+
+  android:
+    name: Android staticlib (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    needs: format-and-test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            target: aarch64-linux-android
+          - abi: armeabi-v7a
+            target: armv7-linux-androideabi
+          - abi: x86_64
+            target: x86_64-linux-android
+          - abi: x86
+            target: i686-linux-android
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust with Android targets
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: ${{ matrix.target }}
+
+      - name: Set up Android SDK + NDK
+        uses: android-actions/setup-android@v4
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/vine_rt
+
+      # A staticlib for an Android target has to be built with the NDK
+      # toolchain so the archive's objects use the right libc; plain cargo
+      # would pick the host linker's expectations.
+      - name: Build staticlib
+        run: |
+          NDK_HOME="${ANDROID_NDK_LATEST_HOME:?NDK path not set by setup-android}"
+          echo "NDK_HOME=$NDK_HOME" >> "$GITHUB_ENV"
+          case "${{ matrix.abi }}" in
+            arm64-v8a)     tag=aarch64-linux-android ;;
+            armeabi-v7a)   tag=armv7a-linux-androideabi ;;
+            x86_64)        tag=x86_64-linux-android ;;
+            x86)           tag=i686-linux-android ;;
+          esac
+          api=26
+          toolchain="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/${tag}${api}-clang"
+          echo "Using NDK linker: $toolchain"
+          test -x "$toolchain"
+          export CARGO_TARGET_$(echo "${{ matrix.target }}" | tr 'a-z-' 'A-Z_')_LINKER="$toolchain"
+          cargo build \
+            --manifest-path rust/vine_rt/Cargo.toml \
+            --target "${{ matrix.target }}" \
+            --release
+
+      - name: Report staticlib size
+        run: |
+          lib="rust/vine_rt/target/${{ matrix.target }}/release/libvine_rt.a"
+          ls -l "$lib"
+          echo "### vine_rt ${{ matrix.abi }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| file | bytes |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| libvine_rt.a | $(stat -c%s "$lib") |" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload staticlib
+        uses: actions/upload-artifact@v7
+        with:
+          name: libvine_rt-${{ matrix.abi }}
+          path: rust/vine_rt/target/${{ matrix.target }}/release/libvine_rt.a
+          retention-days: 7

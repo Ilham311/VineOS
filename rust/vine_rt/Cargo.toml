@@ -1,0 +1,24 @@
+[package]
+name = "vine_rt"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.100"
+license = "GPL-3.0-only"
+description = "Native runtime for VineOS, built as a staticlib and linked into libvine_runtime.so"
+
+# staticlib only: CMake links libvine_rt.a into the existing JNI library, so the
+# APK gains no extra shared object. cdylib is deliberately absent.
+[lib]
+crate-type = ["staticlib"]
+path = "src/lib.rs"
+
+# No dependencies yet. libc is added when the first syscall-heavy module is
+# ported, so this crate builds and links against nothing but core/std.
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

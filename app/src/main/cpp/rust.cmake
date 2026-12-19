@@ -1,0 +1,81 @@
+# Rust staticlib for VineOS.
+#
+# vine_rt is compiled by Cargo, not by CMake, and its libvine_rt.a is linked
+# into libvine_runtime.so. Nothing else changes: the JNI surface stays in
+# vine_runtime.cpp, so Kotlin sees the same native API it did before.
+#
+# Toolchain requirement: the Android Rust targets for the ABI list in
+# app/build.gradle.kts must be installed on the build machine
+# (rustup target add aarch64-linux-android armv7-linux-androideabi/...).
+# CI does this; a local checkout that skips it will fail at configure time
+# unless VINE_RUST=OFF is passed to CMake.
+
+option(VINE_RUST "Build and link the Rust vine_rt staticlib" ON)
+
+if(VINE_RUST)
+    find_program(CARGO_EXECUTABLE cargo)
+    if(NOT CARGO_EXECUTABLE)
+        message(FATAL_ERROR
+            "cargo not found. Install Rust with the Android targets, "
+            "or configure with -DVINE_RUST=OFF to build C++ only.")
+    endif()
+
+    # CMake's Android ABI name -> Rust target triple.
+    if(CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
+        set(VINE_RUST_TARGET "aarch64-linux-android")
+    elseif(CMAKE_ANDROID_ARCH_ABI STREQUAL "armeabi-v7a")
+        set(VINE_RUST_TARGET "armv7-linux-androideabi")
+    elseif(CMAKE_ANDROID_ARCH_ABI STREQUAL "x86_64")
+        set(VINE_RUST_TARGET "x86_64-linux-android")
+    elseif(CMAKE_ANDROID_ARCH_ABI STREQUAL "x86")
+        set(VINE_RUST_TARGET "i686-linux-android")
+    else()
+        message(FATAL_ERROR
+            "No Rust target mapping for ABI '${CMAKE_ANDROID_ARCH_ABI}'")
+    endif()
+
+    set(VINE_RUST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../rust/vine_rt")
+    get_filename_component(VINE_RUST_DIR "${VINE_RUST_DIR}" ABSOLUTE)
+
+    if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+        set(VINE_CARGO_PROFILE "dev")
+    else()
+        set(VINE_CARGO_PROFILE "release")
+    endif()
+
+    set(VINE_RUST_STATICLIB
+        "${VINE_RUST_DIR}/target/${VINE_RUST_TARGET}/${VINE_CARGO_PROFILE}/libvine_rt.a")
+
+    # Rebuild the staticlib whenever any Rust source, the manifest, or the
+    # lockfile changes. Cargo itself handles incremental compilation.
+    file(GLOB_RECURSE VINE_RUST_SOURCES CONFIGURE_DEPENDS
+        "${VINE_RUST_DIR}/src/*.rs")
+
+    add_custom_command(
+        OUTPUT "${VINE_RUST_STATICLIB}"
+        COMMAND "${CARGO_EXECUTABLE}" build
+                --manifest-path "${VINE_RUST_DIR}/Cargo.toml"
+                --target "${VINE_RUST_TARGET}"
+                $<$<NOT:$<CONFIG:Debug>>:--release>
+        # Cargo does not touch an up-to-date staticlib, so force the timestamp
+        # forward or this custom command would rerun on every ninja build.
+        COMMAND ${CMAKE_COMMAND} -E touch "${VINE_RUST_STATICLIB}"
+        DEPENDS ${VINE_RUST_SOURCES} "${VINE_RUST_DIR}/Cargo.toml"
+        WORKING_DIRECTORY "${VINE_RUST_DIR}"
+        COMMENT "cargo build vine_rt (${VINE_RUST_TARGET}, ${VINE_CARGO_PROFILE})"
+        VERBATIM)
+
+    add_custom_target(vine_rt_rust DEPENDS "${VINE_RUST_STATICLIB}")
+    add_library(vine_rt STATIC IMPORTED GLOBAL)
+    set_target_properties(vine_rt PROPERTIES
+        IMPORTED_LOCATION "${VINE_RUST_STATICLIB}")
+    add_dependencies(vine_rt vine_rt_rust)
+
+    # A Rust staticlib references the C library symbols it uses. Cargo links
+    # those for cdylib/binaries, not for staticlib, so the consumer supplies
+    # them; libc and libc++ are already in the link line.
+    target_link_libraries(vine_runtime PRIVATE vine_rt)
+
+    message(STATUS "VineOS Rust: target=${VINE_RUST_TARGET} "
+                   "profile=${VINE_CARGO_PROFILE}")
+endif()

@@ -1,0 +1,3 @@
+# Cargo build output. The staticlib is produced by CI and linked into
+# libvine_runtime.so; it is never committed.
+target/
